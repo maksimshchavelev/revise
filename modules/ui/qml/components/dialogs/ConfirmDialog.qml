@@ -83,6 +83,13 @@ Revise.Dialog {
     property string cancelButtonText: qsTr("Отмена")
 
     /*!
+        \qmlproperty string ConfirmDialog::dontAskAgainText
+        \brief The text of the "Don't ask again" checkbox.
+        \default qsTr("Больше не спрашивать")
+    */
+    property string dontAskAgainText: qsTr("Больше не спрашивать")
+
+    /*!
         \qmlproperty bool ConfirmDialog::dontAskAgain
         \brief Whether the "don't ask again" checkbox is checked.
 
@@ -169,7 +176,7 @@ Revise.Dialog {
                     width: parent.width
                     visible: root.showDontAskAgainOption
 
-                    text: qsTr("Больше не спрашивать")
+                    text: root.dontAskAgainText
                     color: Revise.Theme.secondaryForegroundColor
 
                     onChanged: function (checked) {
@@ -207,7 +214,7 @@ Revise.Dialog {
                     Layout.fillWidth: true
                     visible: root.showDontAskAgainOption
 
-                    text: qsTr("Больше не спрашивать")
+                    text: root.dontAskAgainText
                     color: Revise.Theme.secondaryForegroundColor
 
                     onChanged: function (checked) {
