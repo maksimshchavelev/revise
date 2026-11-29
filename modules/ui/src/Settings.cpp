@@ -235,4 +235,15 @@ QString Settings::license_text() const {
     return m_settings.license_text();
 }
 
+
+bool Settings::check_for_updates() const {
+    return m_settings.check_for_updates();
+}
+
+
+void Settings::set_check_for_updates(const bool enabled) {
+    m_settings.set_check_for_updates(enabled);
+    emit checkForUpdatesChanged();
+}
+
 } // namespace ui

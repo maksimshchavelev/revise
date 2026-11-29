@@ -41,12 +41,14 @@ class Settings final : public QObject {
                    set_ask_set_difficulty_for_many_cards NOTIFY askSetDifficultyForManyCardsChanged FINAL)
     Q_PROPERTY(bool askSetStateForManyCards READ ask_set_state_for_many_cards WRITE set_ask_set_state_for_many_cards NOTIFY
                    askSetStateForManyCardsChanged FINAL)
-    Q_PROPERTY(bool askAbortLearning READ ask_abort_learning WRITE set_ask_abort_learning NOTIFY
-                   askAbortLearningChanged FINAL)
+    Q_PROPERTY(bool askAbortLearning READ ask_abort_learning WRITE set_ask_abort_learning NOTIFY askAbortLearningChanged FINAL)
 
     // ------------- License properties -------------
     Q_PROPERTY(bool licenseShown READ license_shown WRITE set_license_shown FINAL)
     Q_PROPERTY(QString licenseText READ license_text CONSTANT FINAL)
+
+    // ------------- Update properties -------------
+    Q_PROPERTY(bool checkForUpdates READ check_for_updates WRITE set_check_for_updates NOTIFY checkForUpdatesChanged FINAL)
 
     explicit Settings(core::ISettings& settings, QObject* parent = nullptr);
 
@@ -70,6 +72,9 @@ class Settings final : public QObject {
     void askSetDifficultyForManyCardsChanged();
     void askSetStateForManyCardsChanged();
     void askAbortLearningChanged();
+
+    // ------------- Update settings signals -------------
+    void checkForUpdatesChanged();
 
   private:
     // ----------------------- Study algorithm settings -----------------------
@@ -168,6 +173,13 @@ class Settings final : public QObject {
 
     /// @brief View the license text
     [[nodiscard]] QString license_text() const;
+
+    // ----------------------- Update settings -----------------------
+    /// @brief Should check for updates on startup?
+    [[nodiscard]] bool check_for_updates() const;
+
+    /// @brief Enable or disable automatic checks for updates at startup
+    void set_check_for_updates(bool enabled);
 
     core::ISettings& m_settings;
 };

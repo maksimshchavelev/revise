@@ -110,6 +110,13 @@ class Settings : public core::ISettings {
     /// @brief View the license text
     [[nodiscard]] QString license_text() const override;
 
+    // ----------------------- Update settings -----------------------
+    /// @brief Should check for updates on startup?
+    [[nodiscard]] bool check_for_updates() const override;
+
+    /// @brief Enable or disable automatic checks for updates at startup
+    void set_check_for_updates(bool enabled) override;
+
   private:
     QSettings m_settings;
 };

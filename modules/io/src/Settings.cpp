@@ -247,4 +247,14 @@ QString Settings::license_text() const {
     return in.readAll();
 }
 
+
+bool Settings::check_for_updates() const {
+    return m_settings.value("update_check_for_updates", true).toBool();
+}
+
+
+void Settings::set_check_for_updates(const bool enabled) {
+    m_settings.setValue("update_check_for_updates", enabled);
+}
+
 } // namespace io

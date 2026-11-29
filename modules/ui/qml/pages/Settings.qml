@@ -260,6 +260,30 @@ Item {
                     }
                 }
 
+                Revise.SettingsPanel {
+                    width: parent.width
+                    header.icon.source: "qrc:/res/img/update.svg"
+                    header.label.text: qsTr("Обновления")
+
+                    Revise.KeyValue {
+                        key.text: qsTr("Текущая версия")
+                        value.text: {
+                            if (Revise.BuildInfo.isBetaBuild)
+                                return `${Revise.BuildInfo.version}b`
+                            return Revise.BuildInfo.version
+                        }
+                    }
+
+                    // Check for updates
+                    Revise.LabeledCheckBox {
+                        width: parent.width
+                        text: qsTr("Проверять наличие обновлений")
+                        checked: Revise.SettingsService.checkForUpdates
+                        onChanged: function(checked) {
+                            Revise.SettingsService.checkForUpdates = checked
+                        }
+                    }
+                }
 
                 // Build info
                 Revise.SettingsPanel {
