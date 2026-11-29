@@ -7,6 +7,7 @@
 #include <QNetworkReply>                   // for QNetworkReply
 #include <QNetworkRequest>                 // for QNetworkRequest
 #include <QPromise>                        // for QPromise
+#include <QRestReply>                      // for QRestReply
 #include <utils/ScopeGuard.hpp>            // for utils::ScopeGuard
 
 namespace network {
@@ -28,7 +29,7 @@ GithubUpdateChecker::GithubUpdateChecker(RequestExecutionContext& context, QStri
 
 QFuture<core::IUpdateChecker::Result<std::optional<core::IUpdateChecker::UpdateInfo>>> GithubUpdateChecker::check_for_updates()
     const {
-    return m_context.exec([this](QNetworkAccessManager& manager) {
+    return m_context.exec([this](QRestAccessManager& manager) mutable {
         auto promise = std::make_shared<QPromise<Result<std::optional<UpdateInfo>>>>();
         promise->start();
 
@@ -36,54 +37,51 @@ QFuture<core::IUpdateChecker::Result<std::optional<core::IUpdateChecker::UpdateI
         request.setTransferTimeout(std::chrono::seconds{5});
         request.setRawHeader("User-Agent", "Revise");
 
-        const auto reply = manager.get(request);
+        manager.get(request, &manager, [promise](QRestReply& reply) {
+            utils::ScopeGuard _{[] {}, [promise] { promise->finish(); }};
 
-        QObject::connect(reply, &QNetworkReply::finished, [reply, promise] {
-            utils::ScopeGuard _{[] {},
-                                [promise, reply] {
-                                    promise->finish();
-                                    reply->deleteLater();
-                                }};
+            if (reply.isSuccess()) {
+                QJsonParseError parse_error;
+                const auto      doc = reply.readJson(&parse_error);
 
-            if (reply->error() == QNetworkReply::NoError) {
-                const QByteArray raw_body = reply->readAll();
-
-                if (raw_body.isEmpty()) {
-                    promise->addResult(std::unexpected(Error::parsing_error("Got empty body")));
-                    return;
-                }
-
-                QJsonParseError     parse_error;
-                const QJsonDocument doc = QJsonDocument::fromJson(raw_body, &parse_error);
-
-                if (parse_error.error != QJsonParseError::NoError || !doc.isObject()) {
+                if (!doc || !doc->isObject()) {
                     promise->addResult(std::unexpected(Error::parsing_error("Got invalid JSON")));
                     return;
                 }
 
-                const auto obj = doc.object();
+                const auto obj = doc->object();
 
                 UpdateInfo info{};
-
                 info.release_notes = obj.value(u"body").toString();
-                info.published_at = QDateTime::fromString(obj.value(u"published_at").toString());
+                info.published_at = QDateTime::fromString(obj.value(u"published_at").toString(), Qt::ISODate);
                 info.url = obj.value(u"html_url").toString();
-                info.version = obj.value("tag_name").toString().remove('v');
+                info.version = obj.value(u"tag_name").toString().remove('v');
 
                 promise->addResult(info);
-            } else if (reply->error() == QNetworkReply::HostNotFoundError ||
-                       reply->error() == QNetworkReply::NetworkSessionFailedError ||
-                       reply->error() == QNetworkReply::TemporaryNetworkFailureError ||
-                       reply->error() == QNetworkReply::UnknownNetworkError) {
-                promise->addResult(std::unexpected(Error::network_unavailable(reply->errorString())));
-            } else if (reply->error() == QNetworkReply::TimeoutError) {
-                promise->addResult(std::unexpected(Error::timeout("Timeout")));
-            } else if (reply->error() == QNetworkReply::ContentNotFoundError) {
-                promise->addResult(std::unexpected(Error::not_found("Page not found")));
-            } else if (reply->error() == QNetworkReply::UnknownServerError) {
-                promise->addResult(std::unexpected(Error::server_error(reply->errorString())));
+                return;
+            }
+
+            switch (reply.error()) {
+            case QNetworkReply::HostNotFoundError:
+            case QNetworkReply::NetworkSessionFailedError:
+            case QNetworkReply::TemporaryNetworkFailureError:
+            case QNetworkReply::UnknownNetworkError:
+                promise->addResult(std::unexpected(Error::network_unavailable(reply.errorString())));
+                return;
+            case QNetworkReply::TimeoutError:
+                promise->addResult(std::unexpected(Error::timeout(QStringLiteral("Timeout"))));
+                return;
+            case QNetworkReply::ContentNotFoundError:
+                promise->addResult(std::unexpected(Error::not_found(QStringLiteral("Page not found"))));
+                return;
+            default:
+                break;
+            }
+
+            if (reply.httpStatus() >= 500 && reply.httpStatus() < 600) {
+                promise->addResult(std::unexpected(Error::server_error(reply.errorString())));
             } else {
-                promise->addResult(std::unexpected(Error::internal_error(reply->errorString())));
+                promise->addResult(std::unexpected(Error::internal_error(reply.errorString())));
             }
         });
 
