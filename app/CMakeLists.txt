@@ -12,46 +12,25 @@ else()
     qt_add_executable(apprevise ${SOURCES})
 endif()
 
-if (CMAKE_BUILD_TYPE STREQUAL "Debug")
-  target_link_libraries(apprevise PRIVATE
-      Qt6::Quick
-      Qt6::Sql
-      Qt6::Concurrent
-      Qt6::WebView
-      Qt6::Qml
-      Qt6::Core
-      core
-      platform
-      ui
-      io
-      utils
-      engine
-  )
+target_link_libraries(apprevise PRIVATE
+    Qt6::Quick
+    Qt6::Sql
+    Qt6::Concurrent
+    Qt6::WebView
+    Qt6::Qml
+    Qt6::Core
+    core
+    platform
+    ui
+    io
+    utils
+    engine
+    network
+)
 
-  target_include_directories(apprevise PRIVATE
-      include
-      ${zstd_SOURCE_DIR}/lib
-  )
-else() # Release
-  target_link_libraries(apprevise PRIVATE
-      Qt6::Quick
-      Qt6::Sql
-      Qt6::Concurrent
-      Qt6::WebView
-      Qt6::Qml
-      Qt6::Core
-      core
-      platform
-      ui
-      io
-      utils
-      engine
-  )
-
-  target_include_directories(apprevise PRIVATE
-      include
-  )
-endif()
+target_include_directories(apprevise PRIVATE
+    include
+)
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an

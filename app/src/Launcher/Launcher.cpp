@@ -1,4 +1,5 @@
-// Copyright 2025 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// Copyright (C) 2025-2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Launcher/Launcher.hpp" // for header
 
@@ -140,6 +141,13 @@ void Launcher::init() {
 
     if (m_notification_service = platform::create_notification_service(); !m_notification_service) {
         qWarning() << "Failed to create notification service, got nullptr";
+    }
+
+    // ----------------------- Network -----------------------
+    if (m_update_checker =
+            std::make_unique<network::GithubUpdateChecker>(m_request_context, u"https://github.com/maksimshchavelev/revise");
+        !m_update_checker) {
+        qWarning() << "Failed to create update checker, got nullptr";
     }
 }
 
@@ -370,7 +378,7 @@ void Launcher::post_launch() {
 
     m_loading_screen.set_description(QCoreApplication::translate("loading screen", "Настройка базы данных..."));
 
-    if (auto res = m_streak_service->reset_if_overdue(); !res.result()) {
+    if (const auto res = m_streak_service->reset_if_overdue(); !res.result()) {
         qWarning() << "failed to reset streak:" << res.result().error().message;
     }
 

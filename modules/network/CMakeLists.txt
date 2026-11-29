@@ -18,6 +18,7 @@ target_include_directories(network
 target_link_libraries(network
     PUBLIC
         core
+        utils
         Qt6::Core
         Qt6::Network
 )

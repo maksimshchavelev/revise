@@ -22,6 +22,7 @@ target_link_libraries(unit_tests PRIVATE
     io
     engine
     utils
+    network
 )
 
 target_include_directories(unit_tests PRIVATE

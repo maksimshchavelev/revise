@@ -1,4 +1,5 @@
-// Copyright 2025 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// Copyright (C) 2025-2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
@@ -19,7 +20,7 @@
 
 // Deck storages
 #include <../../../modules/core/include/core/storage/IDeckMediaStorage.hpp>
-#include <io/SqlDeckStorage.hpp>      // for io::SqlDeckStorage
+#include <io/SqlDeckStorage.hpp> // for io::SqlDeckStorage
 
 // Deck service
 #include <core/service/IDeckService.hpp> // for core::IDeckService
@@ -48,6 +49,10 @@
 #include <ui/LoadingScreen.hpp> // for LoadingScreen
 #include <ui/Router.hpp>        // for Router
 #include <ui/UI.hpp>            // for UI
+
+// Network
+#include <network/GithubUpdateChecker.hpp>     // for GithubUpdateChecker
+#include <network/RequestExecutionContext.hpp> // for RequestExecutionContext
 
 namespace revise {
 
@@ -95,6 +100,9 @@ class Launcher {
 
     ui::UI     m_ui;     ///< Main UI class
     ui::Router m_router; ///< Router for page navigation
+
+    std::unique_ptr<core::IUpdateChecker> m_update_checker;  ///< Update checker
+    network::RequestExecutionContext      m_request_context; ///< Global RequestExecutionContext instance
 
     /// @brief Creates services that can be created after the event loop starts
     void init();
