@@ -3,14 +3,15 @@
 
 #pragma once
 
-#include <QDateTime> // for QDateTime
-#include <QFuture>   // for QFuture
-#include <expected>  // for std::expected
+#include <QDateTime>           // for QDateTime
+#include <QFuture>             // for QFuture
+#include <core/Notifiable.hpp> // for Notifiable
+#include <expected>            // for std::expected
 
 namespace core {
 
 /// @brief Checks for updates on the remote server. The source of the updates depends on the implementation
-class IUpdateChecker {
+class IUpdateChecker : public Notifiable {
   public:
     virtual ~IUpdateChecker() = default;
 
@@ -67,6 +68,9 @@ class IUpdateChecker {
         QString   url;           ///< Link to page with update
         QDateTime published_at;  ///< When release was published
     };
+
+    EVENT(check_finished, UpdateInfo info); ///< Emitted when the update check is complete
+    EVENT(check_failed, Error error);       ///<  Emitted when the update check is failed
 
     using ErrorKind = Error::Kind;
     template <typename T = void> using Result = std::expected<T, Error>;

@@ -4,7 +4,6 @@
 #include "network/GithubUpdateChecker.hpp" // for header
 #include <QJsonObject>                     // for QJsonObject
 #include <QJsonParseError>                 // for QJsonParseError
-#include <QNetworkReply>                   // for QNetworkReply
 #include <QNetworkRequest>                 // for QNetworkRequest
 #include <QPromise>                        // for QPromise
 #include <QRestReply>                      // for QRestReply
@@ -37,16 +36,20 @@ QFuture<core::IUpdateChecker::Result<std::optional<core::IUpdateChecker::UpdateI
         request.setTransferTimeout(std::chrono::seconds{5});
         request.setRawHeader("User-Agent", "Revise");
 
-        manager.get(request, &manager, [promise](QRestReply& reply) {
+        manager.get(request, &manager, [this, promise](QRestReply& reply) {
             utils::ScopeGuard _{[] {}, [promise] { promise->finish(); }};
+
+            const auto failed = [this, promise](const Error& error) {
+                dispatch(check_failed{error});
+                promise->addResult(std::unexpected(error));
+            };
 
             if (reply.isSuccess()) {
                 QJsonParseError parse_error;
                 const auto      doc = reply.readJson(&parse_error);
 
                 if (!doc || !doc->isObject()) {
-                    promise->addResult(std::unexpected(Error::parsing_error("Got invalid JSON")));
-                    return;
+                    return failed(Error::parsing_error("Got invalid JSON"));
                 }
 
                 const auto obj = doc->object();
@@ -57,7 +60,8 @@ QFuture<core::IUpdateChecker::Result<std::optional<core::IUpdateChecker::UpdateI
                 info.url = obj.value(u"html_url").toString();
                 info.version = obj.value(u"tag_name").toString().remove('v');
 
-                promise->addResult(info);
+                dispatch(check_finished{info});
+                promise->addResult(std::move(info));
                 return;
             }
 
@@ -66,23 +70,20 @@ QFuture<core::IUpdateChecker::Result<std::optional<core::IUpdateChecker::UpdateI
             case QNetworkReply::NetworkSessionFailedError:
             case QNetworkReply::TemporaryNetworkFailureError:
             case QNetworkReply::UnknownNetworkError:
-                promise->addResult(std::unexpected(Error::network_unavailable(reply.errorString())));
-                return;
+                return failed(Error::network_unavailable(reply.errorString()));
             case QNetworkReply::TimeoutError:
-                promise->addResult(std::unexpected(Error::timeout(QStringLiteral("Timeout"))));
-                return;
+                return failed(Error::timeout(QStringLiteral("Timeout")));
             case QNetworkReply::ContentNotFoundError:
-                promise->addResult(std::unexpected(Error::not_found(QStringLiteral("Page not found"))));
-                return;
+                return failed(Error::not_found(QStringLiteral("Page not found")));
             default:
                 break;
             }
 
             if (reply.httpStatus() >= 500 && reply.httpStatus() < 600) {
-                promise->addResult(std::unexpected(Error::server_error(reply.errorString())));
-            } else {
-                promise->addResult(std::unexpected(Error::internal_error(reply.errorString())));
+                return failed(Error::server_error(reply.errorString()));
             }
+
+            return failed(Error::internal_error(reply.errorString()));
         });
 
         return promise->future();
