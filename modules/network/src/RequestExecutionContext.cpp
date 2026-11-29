@@ -5,8 +5,9 @@
 
 namespace network {
 
-RequestExecutionContext::RequestExecutionContext() {
+RequestExecutionContext::RequestExecutionContext() : m_rest{&m_manager} {
     m_manager.moveToThread(&m_thread);
+    m_rest.moveToThread(&m_thread);
     m_thread.start();
 }
 
