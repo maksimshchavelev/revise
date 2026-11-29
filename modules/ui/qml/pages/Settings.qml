@@ -87,7 +87,7 @@ Item {
                         width: parent.width
                         text: qsTr("Уведомлять о раннем доступе")
                         checked: Revise.SettingsService.notifyAboutEarlyAccess
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.notifyAboutEarlyAccess = checked
                         }
                     }
@@ -98,7 +98,7 @@ Item {
                         width: parent.width
                         text: qsTr("Предупреждать о слишком старом Android (12 и ниже)")
                         checked: Revise.SettingsService.notifyAboutTooOldAndroid
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.notifyAboutTooOldAndroid = checked
                         }
                     }
@@ -110,7 +110,7 @@ Item {
                         width: parent.width
                         text: qsTr("Использовать мобильный интерфейс")
                         checked: Revise.SettingsService.useMobileUi
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             useMobileUiDialog.use = checked;
                             useMobileUiDialog.requestOpen();
                         }
@@ -129,7 +129,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать удаление карточки")
                         checked: Revise.SettingsService.askRemoveOneCard
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askRemoveOneCard = checked
                         }
                     }
@@ -139,7 +139,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать удаление нескольких карточек")
                         checked: Revise.SettingsService.askRemoveManyCards
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askRemoveManyCards = checked
                         }
                     }
@@ -149,7 +149,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать сброс прогресса обучения для одной карточки")
                         checked: Revise.SettingsService.askRelearnOneCard
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askRelearnOneCard = checked
                         }
                     }
@@ -159,7 +159,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать сброс прогресса обучения для нескольких карточек")
                         checked: Revise.SettingsService.askRelearnManyCards
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askRelearnManyCards = checked
                         }
                     }
@@ -169,7 +169,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать удаление колоды")
                         checked: Revise.SettingsService.askRemoveDeck
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askRemoveDeck = checked
                         }
                     }
@@ -179,7 +179,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать пакетное изменение сложности карточек")
                         checked: Revise.SettingsService.askSetDifficultyForManyCards
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askSetDifficultyForManyCards = checked
                         }
                     }
@@ -189,7 +189,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать пакетное изменение статуса карточек")
                         checked: Revise.SettingsService.askSetStateForManyCards
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askSetStateForManyCards = checked
                         }
                     }
@@ -199,7 +199,7 @@ Item {
                         width: parent.width
                         text: qsTr("Подтверждать прерывание обучения")
                         checked: Revise.SettingsService.askAbortLearning
-                        onChanged: function(checked) {
+                        onChanged: function (checked) {
                             Revise.SettingsService.askAbortLearning = checked
                         }
                     }
@@ -216,7 +216,8 @@ Item {
                     Revise.SettingsRow {
                         text: qsTr("Максимальный интервал (дней)")
 
-                        control: Revise.SpinBox {
+                        control: Revise.SpinBox
+                        {
                             id: maxIntervalSpinBox
 
                             width: 180
@@ -237,7 +238,8 @@ Item {
                     Revise.SettingsRow {
                         text: qsTr("Скорость обучения")
 
-                        control: Revise.ValueSlider {
+                        control: Revise.ValueSlider
+                        {
                             id: learningRateSlider
 
                             label.text: value.toFixed(1)
@@ -265,7 +267,35 @@ Item {
                     header.icon.source: "qrc:/res/img/update.svg"
                     header.label.text: qsTr("Обновления")
 
+                    // Update available alert
+                    Revise.InlineMessage {
+                        visible: Revise.UpdateChecker.hasUpdate
+                        width: parent.width
+                        type: Revise.InlineMessage.Type.Success
+                        text: qsTr(`Доступно обновление (${currentVersionKeyValue.value.text} → ${Revise.UpdateChecker.updateVersion})`)
+                    }
+
+                    // Update failure alert
+                    Revise.InlineMessage {
+                        visible: Revise.UpdateChecker.hasError
+                        width: parent.width
+                        type: Revise.InlineMessage.Type.Error
+                        text: qsTr(`Не удалось проверить наличие обновлений\n${Revise.UpdateChecker.updateErrorString}`)
+                    }
+
+                    // Check for updates
+                    Revise.LabeledCheckBox {
+                        width: parent.width
+                        text: qsTr("Проверять наличие обновлений")
+                        checked: Revise.SettingsService.checkForUpdates
+                        onChanged: function (checked) {
+                            Revise.SettingsService.checkForUpdates = checked
+                        }
+                    }
+
+                    // Current version
                     Revise.KeyValue {
+                        id: currentVersionKeyValue
                         key.text: qsTr("Текущая версия")
                         value.text: {
                             if (Revise.BuildInfo.isBetaBuild)
@@ -274,14 +304,26 @@ Item {
                         }
                     }
 
-                    // Check for updates
-                    Revise.LabeledCheckBox {
-                        width: parent.width
-                        text: qsTr("Проверять наличие обновлений")
-                        checked: Revise.SettingsService.checkForUpdates
-                        onChanged: function(checked) {
-                            Revise.SettingsService.checkForUpdates = checked
-                        }
+                    // Last version
+                    Revise.KeyValue {
+                        visible: Revise.UpdateChecker.hasUpdate
+                        key.text: qsTr("Последняя версия")
+                        value.text: Revise.UpdateChecker.updateVersion
+                    }
+
+                    // Update release date
+                    Revise.KeyValue {
+                        visible: Revise.UpdateChecker.hasUpdate
+                        key.text: qsTr("Дата последнего обновления")
+                        value.text: Qt.formatDateTime(Revise.UpdateChecker.updatePublishedAt, "dd.MM.yyyy HH:mm")
+                    }
+
+                    // Open release page in browser
+                    Revise.Button {
+                        visible: Revise.UpdateChecker.hasUpdate
+                        text: qsTr("Скачать")
+                        backgroundItem.color: Revise.Theme.primaryColor
+                        onClicked: Qt.openUrlExternally(Revise.UpdateChecker.updateUrl)
                     }
                 }
 
@@ -389,6 +431,9 @@ Item {
         onActivated: Revise.Router.back()
     }
 
-    function onEnter() {}
-    function onExit() {}
+    function onEnter() {
+    }
+
+    function onExit() {
+    }
 }

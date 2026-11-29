@@ -49,6 +49,7 @@ int Launcher::run() {
     m_ui.bind_toast_service(*m_toast_service);
     m_ui.bind_router(m_router);
     m_ui.bind_loading_screen(m_loading_screen);
+    m_ui.bind_update_checker(*m_update_checker);
 
     m_ui.init_engine(m_app);
 
@@ -427,6 +428,11 @@ void Launcher::post_launch() {
             "beta access", "Текущая версия находится в раннем доступе, поэтому некоторый функционал может работать нестабильно");
         beta_access_toast.type = core::ToastType::INFO;
         m_toast_service->request(std::move(beta_access_toast));
+    }
+
+    if (m_settings->check_for_updates()) {
+        // Note: see result in QML side via events
+        Q_UNUSED(m_update_checker->check_for_updates());
     }
 }
 

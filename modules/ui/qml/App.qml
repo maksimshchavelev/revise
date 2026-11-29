@@ -141,6 +141,26 @@ ApplicationWindow {
         titleText: qsTr("Ознакомьтесь с лицензией")
     }
 
+    Revise.UpdateDialog {
+        id: updateDialog
+        titleText: qsTr(`Доступно обновление ${Revise.UpdateChecker.updateVersion}`)
+        onAccepted: Qt.openUrlExternally(Revise.UpdateChecker.updateUrl)
+        onClosed: Revise.SettingsService.checkForUpdates = !dontAskAgain
+    }
+
+    Connections {
+        target: Revise.UpdateChecker
+
+        function onCheckFinished() {
+            if (!Revise.UpdateChecker.hasUpdate) {
+                return;
+            }
+
+            updateDialog.messageText = Revise.UpdateChecker.releaseNotes;
+            updateDialog.requestOpen();
+        }
+    }
+
     Component.onCompleted: {
         if (!Revise.SettingsService.licenseShown) {
             licenseDialog.messageText = Revise.SettingsService.licenseText

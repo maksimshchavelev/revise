@@ -11,6 +11,7 @@
 #include "StreakService.hpp"         // for StreakService wrapper
 #include "StudyService.hpp"          // for StudyService
 #include "ToastService.hpp"          // for ToastService
+#include "UpdateChecker.hpp"         // for UpdateChecker
 #include <QQmlContext>               // for QQmlContext
 
 namespace ui {
@@ -134,6 +135,14 @@ void UI::bind_loading_screen(LoadingScreen& screen) {
 void UI::bind_router(Router& router) {
     if (!m_engine.setExternalSingletonInstance("Revise", "Router", &router)) {
         qFatal("Failed to register external Revise.Router singleton");
+    }
+}
+
+
+void UI::bind_update_checker(core::IUpdateChecker& update_checker) {
+    if (auto* s = new UpdateChecker(update_checker, &m_engine);
+        !m_engine.setExternalSingletonInstance("Revise", "UpdateChecker", s)) {
+        qFatal("Failed to register external Revise.UpdateChecker singleton");
     }
 }
 
