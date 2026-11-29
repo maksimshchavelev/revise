@@ -1,9 +1,12 @@
-// Copyright 2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// Copyright (C) 2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/DeckService.hpp" // for header
 #include <QFileInfo>              // for QFileInfo
 #include <QFuture>                // for QFuture
 #include <QRegularExpression>     // for QRegularExpression
+#include <QStandardPaths>         // for QStandardPaths
+#include <QTemporaryDir>          // for QTemporaryDir
 #include <QUrl>                   // for QUrl
 #include <QtConcurrentRun>        // for QtConcurrent::run
 #include <QtGlobal>               // for math
@@ -11,7 +14,155 @@
 #include <utils/Html.hpp>         // for HTML utils
 #include <utils/ScopeGuard.hpp>   // for ScopeGuard
 
+#ifdef Q_OS_ANDROID
+#include <QCoreApplication> // for QNativeInterface::QAndroidApplication
+#include <QJniObject>       // for Android ContentResolver and URI access
+#endif
+
 namespace engine {
+
+namespace {
+
+#ifdef Q_OS_ANDROID
+
+/// Retrieves the original document name from Android ContentResolver.
+std::expected<QString, QString> get_content_uri_display_name(const QUrl& uri) {
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+
+    if (!context.isValid()) {
+        return std::unexpected(QStringLiteral("Failed to obtain Android application context"));
+    }
+
+    const QJniObject content_resolver = context.callObjectMethod("getContentResolver", "()Landroid/content/ContentResolver;");
+
+    if (!content_resolver.isValid()) {
+        return std::unexpected(QStringLiteral("Failed to obtain Android ContentResolver"));
+    }
+
+    const QJniObject uri_string = QJniObject::fromString(uri.toString(QUrl::FullyEncoded));
+
+    const QJniObject java_uri = QJniObject::callStaticObjectMethod(
+        "android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", uri_string.object<jstring>());
+
+    if (!java_uri.isValid()) {
+        return std::unexpected(QStringLiteral("Failed to convert content URI to Android Uri"));
+    }
+
+    const jobject null_reference = nullptr;
+
+    const QJniObject cursor = content_resolver.callObjectMethod("query",
+                                                                "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;"
+                                                                "[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;",
+                                                                java_uri.object<jobject>(),
+                                                                null_reference,
+                                                                null_reference,
+                                                                null_reference,
+                                                                null_reference);
+
+    if (!cursor.isValid()) {
+        return std::unexpected(QString("ContentResolver returned an invalid cursor for %1").arg(uri.toString()));
+    }
+
+    if (!cursor.callMethod<jboolean>("moveToFirst", "()Z")) {
+        cursor.callMethod<void>("close", "()V");
+
+        return std::unexpected(QString("ContentResolver returned no metadata for %1").arg(uri.toString()));
+    }
+
+    const QJniObject column_name = QJniObject::fromString(QStringLiteral("_display_name"));
+
+    const jint column_index = cursor.callMethod<jint>("getColumnIndex", "(Ljava/lang/String;)I", column_name.object<jstring>());
+
+    if (column_index < 0) {
+        cursor.callMethod<void>("close", "()V");
+
+        return std::unexpected(QStringLiteral("ContentResolver does not provide DISPLAY_NAME"));
+    }
+
+    const QJniObject java_display_name = cursor.callObjectMethod("getString", "(I)Ljava/lang/String;", column_index);
+
+    cursor.callMethod<void>("close", "()V");
+
+    const QString display_name = java_display_name.toString().trimmed();
+
+    if (display_name.isEmpty()) {
+        return std::unexpected(QString("ContentResolver returned an empty document name for %1").arg(uri.toString()));
+    }
+
+    return display_name;
+}
+
+/// Copies an Android SAF document into a regular local file.
+std::expected<void, QString> copy_content_uri_to_local_file(const QUrl& source_uri, const QString& destination_path) {
+    QFile source_file(source_uri.toString(QUrl::FullyEncoded));
+
+    if (!source_file.open(QIODevice::ReadOnly)) {
+        return std::unexpected(
+            QString("Failed to open SAF document '%1': %2").arg(source_uri.toString()).arg(source_file.errorString()));
+    }
+
+    QFile destination_file(destination_path);
+
+    if (!destination_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return std::unexpected(
+            QString("Failed to create local import file '%1': %2").arg(destination_path).arg(destination_file.errorString()));
+    }
+
+    static constexpr qint64 buffer_size = 64 * 4096;
+
+    QByteArray buffer;
+    buffer.resize(buffer_size);
+
+    qint64 total_bytes_copied = 0;
+
+    while (true) {
+        const qint64 bytes_read = source_file.read(buffer.data(), buffer.size());
+
+        if (bytes_read < 0) {
+            return std::unexpected(
+                QString("Failed to read SAF document '%1': %2").arg(source_uri.toString()).arg(source_file.errorString()));
+        }
+
+        if (bytes_read == 0) {
+            break;
+        }
+
+        qint64 total_written = 0;
+
+        while (total_written < bytes_read) {
+            const qint64 bytes_written = destination_file.write(buffer.constData() + total_written, bytes_read - total_written);
+
+            if (bytes_written <= 0) {
+                return std::unexpected(QString("Failed to write local import file '%1': %2")
+                                           .arg(destination_path)
+                                           .arg(destination_file.errorString()));
+            }
+
+            total_written += bytes_written;
+        }
+
+        total_bytes_copied += bytes_read;
+    }
+
+    if (total_bytes_copied == 0) {
+        return std::unexpected(QStringLiteral("Selected SAF document is empty"));
+    }
+
+    if (!destination_file.flush()) {
+        return std::unexpected(
+            QString("Failed to flush local import file '%1': %2").arg(destination_path).arg(destination_file.errorString()));
+    }
+
+    destination_file.close();
+    source_file.close();
+
+    return {};
+}
+
+#endif
+
+} // namespace
+
 
 DeckService::DeckService(DeckServiceDeps deps) : m_deps{std::move(deps)} {}
 
@@ -92,44 +243,38 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
             return {};
         }
 
-        utils::ScopeGuard guard(
-            [this]() { // on enter
-                m_import_in_progress.store(true, std::memory_order_relaxed);
-            },
-            [this]() { // on exit
-                m_import_in_progress.store(false, std::memory_order_relaxed);
-                dispatch(import_finished{});
-            });
+        utils::ScopeGuard guard([this]() { m_import_in_progress.store(true, std::memory_order_relaxed); },
+                                [this]() {
+                                    m_import_in_progress.store(false, std::memory_order_relaxed);
+                                    dispatch(import_finished{});
+                                });
 
-        const QUrl    url(path);
-        const QString local_path = url.isLocalFile() ? url.toLocalFile() : url.toString();
-
-        auto extract_extension = [](const QString& filename) -> QString {
-            // Matches ".apkg", ".zip", ".anki" etc. before optional " (n)"
-            static const QRegularExpression re(R"(\.([A-Za-z0-9]+)(?:\s*\(\d+\))?$)");
-
-            const auto match = re.match(filename);
-            if (!match.hasMatch()) {
-                return {};
-            }
-
-            return match.captured(1).toLower();
+        const auto fail = [this](Error error) -> Result<void> {
+            dispatch(import_failed{error});
+            return std::unexpected(std::move(error));
         };
 
-        std::expected<core::ImportResult, core::IDeckImporter::Error> import_res;
+        if (path.trimmed().isEmpty()) {
+            return fail(Error::internal_error(QStringLiteral("DeckService::import_deck(): selected file URL is empty")));
+        }
 
-        // Select importer automatically
-        if (auto suffix = extract_extension(QFileInfo(local_path).fileName()); suffix == "apkg") {
-            import_res = m_deps.anki_deck_importer.import_from_file(local_path);
-        } else if (suffix == "rpkg") {
-            import_res = m_deps.revise_deck_importer.import_from_file(local_path);
-        } else {
-            auto error = Error::unsupported_format(
-                QString("DeckService::import_deck(): Unknown file extension: %1 (cannot select importer for file %2)")
-                    .arg(suffix, local_path));
+        core::IDeckImporter::Result<core::ImportResult> import_res{};
 
-            dispatch(import_failed{error});
-            return std::unexpected(error);
+        for (const auto& importer : m_deps.importers) {
+            import_res = importer->import_from_file(path);
+
+            if (import_res) {
+                break;
+            }
+        }
+
+        if (!import_res) {
+            const auto error =
+                import_res.error().kind == core::IDeckImporter::Error::NotSupported
+                    ? Error::unsupported_format(import_res.error().message)
+                    : Error::internal_error(
+                          QString("DeckService::import_deck(): importer error: %1").arg(import_res.error().message));
+            return fail(error);
         }
 
         QVector<core::Card> cards_to_update;
@@ -138,9 +283,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
         if (!import_res) {
             auto error =
                 Error::internal_error(QString("DeckService::import_deck(): importer error: %1").arg(import_res.error().message));
-
-            dispatch(import_failed{error});
-            return std::unexpected(error);
+            return fail(error);
         }
 
         // Check if a deck with that name exists
@@ -151,8 +294,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
                 QString("DeckService::import_deck(): could not verify the existence of a deck with the name: %1")
                     .arg(import_res->deck_name));
 
-            dispatch(import_failed{error});
-            return std::unexpected(error);
+            return fail(error);
         }
 
         auto exists_decks_filter = *deck_fetch_request | std::views::filter([&import_res](const auto& deck) {
@@ -182,8 +324,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
             if (!res) {
                 auto error = from_storage_error(res.error(), "DeckService::import_deck(): failed to create new deck");
 
-                dispatch(import_failed{error});
-                return std::unexpected(error);
+                return fail(error);
             }
 
             deck_id = res->first().id;
@@ -200,9 +341,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
                                                                     .incorrect_limit = import_res->incorrect_limit}});
             !res) {
             auto error = from_storage_error(res.error(), "DeckService::import_deck(): failed to update deck");
-
-            dispatch(import_failed{error});
-            return std::unexpected(error);
+            return fail(error);
         }
 
         // Save all images
@@ -217,8 +356,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
                         .arg(deck_id)
                         .arg(res.error()));
 
-                dispatch(import_failed{error});
-                return std::unexpected(error);
+                return fail(error);
             } else {
                 mapped_images[name] = "file://" + res.value();
             }
@@ -236,9 +374,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
             // error
             if (!cards) {
                 auto error = from_storage_error(cards.error(), "DeckService::import_deck(): failed to fetch cards");
-
-                dispatch(import_failed{error});
-                return std::unexpected(error);
+                return fail(error);
             }
 
             // update cards
@@ -258,9 +394,7 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
                 } else {
                     // insert card to db
                     core::Card new_card = card;
-
                     new_card.deck_id = deck_id;
-
                     cards_to_insert.push_back(std::move(new_card));
                 }
             }
@@ -275,17 +409,13 @@ QFuture<core::IDeckService::Result<void>> DeckService::import_deck(const QString
         // Update old
         if (auto res = m_deps.deck_storage.update_cards(cards_to_update); !res) {
             auto error = from_storage_error(res.error(), "DeckService::import_deck(): failed to update cards");
-
-            dispatch(import_failed{error});
-            return std::unexpected(error);
+            return fail(error);
         }
 
         // Insert new
         if (auto res = m_deps.deck_storage.create_cards(cards_to_insert); !res) {
             auto error = from_storage_error(res.error(), "DeckService::import_deck(): failed to create cards");
-
-            dispatch(import_failed{error});
-            return std::unexpected(error);
+            return fail(error);
         }
 
         dispatch(deck_imported{deck});

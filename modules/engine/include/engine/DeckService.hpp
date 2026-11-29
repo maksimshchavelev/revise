@@ -15,13 +15,12 @@ namespace engine {
 
 /// @brief `DeckService` dependencies
 struct DeckServiceDeps {
-    core::IDeckStorage&      deck_storage;
-    core::IDeckMediaStorage& deck_media_storage;
-    core::IDeckImporter&     anki_deck_importer;
-    core::IDeckImporter&     revise_deck_importer;
-    core::IDeckExporter&     deck_exporter;
-    core::IStudyEngine&      study_engine;
-    core::ISearchEngine&     search_engine;
+    std::vector<std::unique_ptr<core::IDeckImporter>>& importers;
+    core::IDeckStorage&                                deck_storage;
+    core::IDeckMediaStorage&                           deck_media_storage;
+    core::IDeckExporter&                               deck_exporter;
+    core::IStudyEngine&                                study_engine;
+    core::ISearchEngine&                               search_engine;
 };
 
 /// @brief Service for managing decks and cards

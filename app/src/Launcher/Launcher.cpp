@@ -85,11 +85,15 @@ void Launcher::init() {
         qWarning() << "Failed to create SM2 algorithm, got nullptr";
     }
 
-    if (m_anki_importer = io::create_deck_importer(io::ImporterFormat::ANKI); !m_anki_importer) {
+    if (auto anki_importer = io::create_deck_importer(io::ImporterFormat::ANKI)) {
+        m_importers.push_back(std::move(anki_importer));
+    } else {
         qWarning() << "Failed to create anki deck importer, got nullptr";
     }
 
-    if (m_revise_importer = io::create_deck_importer(io::ImporterFormat::REVISE); !m_revise_importer) {
+    if (auto revise_importer = io::create_deck_importer(io::ImporterFormat::REVISE)) {
+        m_importers.push_back(std::move(revise_importer));
+    } else {
         qWarning() << "Failed to create revise deck importer, got nullptr";
     }
 
@@ -115,10 +119,9 @@ void Launcher::init() {
         qWarning() << "Failed to create search engine, got nullptr";
     }
 
-    engine::DeckServiceDeps deck_service_deps{.deck_storage = *m_deck_storage,
+    engine::DeckServiceDeps deck_service_deps{.importers = m_importers,
+                                              .deck_storage = *m_deck_storage,
                                               .deck_media_storage = *m_deck_media_storage,
-                                              .anki_deck_importer = *m_anki_importer,
-                                              .revise_deck_importer = *m_revise_importer,
                                               .deck_exporter = *m_revise_exporter,
                                               .study_engine = *m_study_engine,
                                               .search_engine = *m_search_engine};

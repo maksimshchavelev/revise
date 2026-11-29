@@ -1,5 +1,4 @@
 // Home.qml
-// Home page
 
 import QtQuick
 import QtCore
@@ -7,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQuick.Controls
 import QtQml.Models
+import Qt.labs.platform as Labs
 import Revise as Revise
 
 Item {
@@ -300,12 +300,12 @@ Item {
         }
     }
 
-    FileDialog {
+    Labs.FileDialog {
         id: importDialog
 
-        fileMode: FileDialog.OpenFile
+        fileMode: Labs.FileDialog.OpenFile
         title: qsTr("Выберите файл для импорта")
-        onAccepted: Revise.DeckService.import_deck(selectedFile)
+        onAccepted: Revise.DeckService.import_deck(file)
         nameFilters: [qsTr("Колода Revise (*.rpkg)"), qsTr("Колода Anki (*.apkg)")]
     }
 

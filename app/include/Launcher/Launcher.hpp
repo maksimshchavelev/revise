@@ -75,9 +75,8 @@ class Launcher {
 
     std::unique_ptr<core::IAlgorithm> m_algorithm; /// Study algorithm
 
-    std::unique_ptr<core::IDeckImporter> m_anki_importer;   ///< Anki deck importer
-    std::unique_ptr<core::IDeckImporter> m_revise_importer; ///< Revise deck importer
-    std::unique_ptr<core::IDeckExporter> m_revise_exporter; ///< Revise deck exporter
+    std::vector<std::unique_ptr<core::IDeckImporter>> m_importers;       ///< Importers
+    std::unique_ptr<core::IDeckExporter>              m_revise_exporter; ///< Revise deck exporter
 
     std::unique_ptr<core::IDeckMediaStorage> m_deck_media_storage; ///< Deck media storage
     std::unique_ptr<io::SqlDeckStorage>      m_deck_storage;       ///< Deck storage

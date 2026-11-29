@@ -2,31 +2,130 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ReviseDeckImporter.hpp" // for ReviseDeckImporter
-#include <QDir>                   // for QDir
+#include <QRegularExpression>     // for QRegularExpression
 #include <QSqlError>              // for QSqlError
 #include <QSqlQuery>              // for QSqlQuery
 #include <QStandardPaths>         // for QStandardPaths
+#include <QTemporaryDir>          // for QTemporaryDir
 #include <QUuid>                  // for QUuid
 #include <quazip.h>               // for QuaZip
 #include <quazipfile.h>           // for QuaZipFile
+#include <utils/Android.hpp>      // for Android utils
 #include <utils/ScopeGuard.hpp>   // for utils::ScopeGuard
 
 namespace io {
 
 // Public method
+// Public method
 core::IDeckImporter::Result<core::ImportResult> ReviseDeckImporter::import_from_file(const QString& path) const {
-    core::ImportResult result;
-    const QString      import_dir = QString("%1/revise_import_%2")
+    if (path.trimmed().isEmpty()) {
+        return std::unexpected(
+            Error::failed_to_open_file(QStringLiteral("ReviseDeckImporter::import_from_file(): selected file URL is empty")));
+    }
+
+    const QUrl    source_url(path);
+    const QString scheme = source_url.scheme().toLower();
+
+    QString local_path;
+    QString source_file_name;
+
+    // Keeps the staged document alive until the importer finishes reading it.
+    std::unique_ptr<QTemporaryDir> staged_directory;
+
+#ifdef Q_OS_WIN
+    const bool is_windows_drive_path =
+        path.size() >= 3 && path.at(1) == QLatin1Char(':') && (path.at(2) == QLatin1Char('/') || path.at(2) == QLatin1Char('\\'));
+#else
+    constexpr bool is_windows_drive_path = false;
+#endif
+
+    if (source_url.isLocalFile()) {
+        local_path = source_url.toLocalFile();
+        source_file_name = QFileInfo(local_path).fileName();
+
+    } else if (scheme == QStringLiteral("content")) {
+#ifdef Q_OS_ANDROID
+        const auto display_name_result = utils::Android::get_content_uri_display_name(source_url);
+
+        if (!display_name_result) {
+            return std::unexpected(Error::failed_to_open_file(
+                QString("ReviseDeckImporter::import_from_file(): failed to retrieve SAF document name: %1")
+                    .arg(display_name_result.error())));
+        }
+
+        source_file_name = QFileInfo(*display_name_result).fileName();
+#else
+        return std::unexpected(Error::not_supported(QStringLiteral("Content URI is not supported on this platform")));
+#endif
+
+    } else if (scheme.isEmpty() || is_windows_drive_path) {
+        local_path = path;
+        source_file_name = QFileInfo(local_path).fileName();
+
+    } else {
+        return std::unexpected(Error::not_supported(QString("Unsupported URL scheme '%1': %2").arg(scheme, path)));
+    }
+
+    if (source_file_name.isEmpty()) {
+        return std::unexpected(
+            Error::failed_to_open_file(QStringLiteral("ReviseDeckImporter::import_from_file(): filename is empty")));
+    }
+
+    static const QRegularExpression extension_regex(R"(\.([A-Za-z0-9]+)(?:\s*\(\d+\))?$)");
+
+    const auto extension_match = extension_regex.match(source_file_name);
+
+    if (!extension_match.hasMatch() || extension_match.captured(1).compare(QStringLiteral("rpkg"), Qt::CaseInsensitive) != 0) {
+        return std::unexpected(Error::not_supported(
+            QString("ReviseDeckImporter::import_from_file(): unsupported file format: %1").arg(source_file_name)));
+    }
+
+    if (scheme == QStringLiteral("content")) {
+#ifdef Q_OS_ANDROID
+        const QString temp_location = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+
+        if (temp_location.isEmpty()) {
+            return std::unexpected(Error::failed_to_open_file(QStringLiteral("Temporary directory is unavailable")));
+        }
+
+        staged_directory =
+            std::make_unique<QTemporaryDir>(QDir(temp_location).filePath(QStringLiteral("revise_import_source_XXXXXX")));
+
+        if (!staged_directory->isValid()) {
+            return std::unexpected(Error::failed_to_open_file(
+                QString("Failed to create staging directory: %1").arg(staged_directory->errorString())));
+        }
+
+        local_path = staged_directory->filePath(QStringLiteral("source_archive"));
+
+        if (auto res = utils::Android::copy_content_uri_to_local_file(source_url, local_path); !res) {
+            return std::unexpected(Error::failed_to_open_file(QString("Failed to stage SAF document: %1").arg(res.error())));
+        }
+#endif
+    }
+
+    if (local_path.isEmpty()) {
+        return std::unexpected(Error::failed_to_open_file(QStringLiteral("Resolved local file path is empty")));
+    }
+
+    const QFileInfo source_file_info(local_path);
+
+    if (!source_file_info.exists() || !source_file_info.isFile()) {
+        return std::unexpected(Error::failed_to_open_file(QString("Source file does not exist: %1").arg(local_path)));
+    }
+
+    core::ImportResult result{};
+
+    const QString import_dir = QString("%1/revise_import_%2")
                                    .arg(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                    .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-
 
     utils::ScopeGuard dir_guard([]() {},
                                 [&import_dir]() {
                                     QDir(import_dir).removeRecursively(); // for autoremove import directory
                                 });
 
-    if (const auto res = unzip(path, import_dir); !res) {
+    if (const auto res = unzip(local_path, import_dir); !res) {
         return std::unexpected(Error::extraction_failed(QString("Failed to unzip input file: %1").arg(res.error())));
     }
 
