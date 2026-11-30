@@ -272,7 +272,7 @@ Item {
                         visible: Revise.UpdateChecker.hasUpdate
                         width: parent.width
                         type: Revise.InlineMessage.Type.Success
-                        text: qsTr(`Доступно обновление (${currentVersionKeyValue.value.text} → ${Revise.UpdateChecker.updateVersion})`)
+                        text: qsTr(`Доступно обновление с ${currentVersionKeyValue.value.text} до ${Revise.UpdateChecker.updateVersion}`)
                     }
 
                     // Update failure alert
@@ -314,7 +314,7 @@ Item {
                     // Update release date
                     Revise.KeyValue {
                         visible: Revise.UpdateChecker.hasUpdate
-                        key.text: qsTr("Дата последнего обновления")
+                        key.text: qsTr("Дата выхода")
                         value.text: Qt.formatDateTime(Revise.UpdateChecker.updatePublishedAt, "dd.MM.yyyy HH:mm")
                     }
 
