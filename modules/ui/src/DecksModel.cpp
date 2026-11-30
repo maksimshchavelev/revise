@@ -11,19 +11,32 @@ namespace ui {
 DecksModel::DecksModel(core::IDeckService& deck_service, core::IStudyService& study_service, QObject* parent) :
     QAbstractListModel(parent), m_deck_service(deck_service), m_study_service(study_service) {
 
-    m_deck_service.connect<core::IDeckService::deck_created>([this](auto& e) { on_deck_created(e.deck); });
-    m_deck_service.connect<core::IDeckService::deck_imported>([this](auto& e) { on_deck_created(e.deck); });
+    m_deck_service.connect<core::IDeckService::deck_created>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_created(deck); }); });
 
-    m_deck_service.connect<core::IDeckService::deck_removed>([this](auto& e) { on_deck_removed(e.deck); });
+    m_deck_service.connect<core::IDeckService::deck_imported>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_created(deck); }); });
 
-    m_deck_service.connect<core::IDeckService::deck_updated>([this](auto& e) { on_deck_updated(e.deck); });
-    m_deck_service.connect<core::IDeckService::deck_exported>([this](auto& e) { on_deck_updated(e.deck); });
+    m_deck_service.connect<core::IDeckService::deck_removed>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_removed(deck); }); });
 
-    m_deck_service.connect<core::IDeckService::card_created>([this](auto& e) { on_card_created(e.card); });
-    m_deck_service.connect<core::IDeckService::cards_removed>([this](auto& e) { on_cards_removed(e.cards); });
-    m_deck_service.connect<core::IDeckService::cards_updated>([this](auto& e) { on_cards_updated(e.cards); });
+    m_deck_service.connect<core::IDeckService::deck_updated>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_updated(deck); }); });
 
-    m_study_service.connect<core::IStudyService::training_finished>([this](auto&) { on_training_finished(); });
+    m_deck_service.connect<core::IDeckService::deck_exported>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_updated(deck); }); });
+
+    m_deck_service.connect<core::IDeckService::card_created>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, card = e.card]() { on_card_created(card); }); });
+
+    m_deck_service.connect<core::IDeckService::cards_removed>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, cards = e.cards]() { on_cards_removed(cards); }); });
+
+    m_deck_service.connect<core::IDeckService::cards_updated>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, cards = e.cards]() { on_cards_updated(cards); }); });
+
+    m_study_service.connect<core::IStudyService::training_finished>(
+        [this](auto&) { QMetaObject::invokeMethod(this, [this]() { on_training_finished(); }); });
 
     reload();
 }

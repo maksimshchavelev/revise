@@ -21,9 +21,15 @@ CardSearchModel::CardSearchModel(core::IDeckService&  service,
 
     connect(&m_cards_model, &CardsModel::cardSelectionChanged, this, &CardSearchModel::on_card_selection_changed);
 
-    m_deck_service.connect<core::IDeckService::card_created>([this](auto& e) { on_card_created(e.card); });
-    m_deck_service.connect<core::IDeckService::cards_removed>([this](auto& e) { on_cards_removed(e.cards); });
-    m_deck_service.connect<core::IDeckService::cards_updated>([this](auto& e) { on_cards_updated(e.cards); });
+    m_deck_service.connect<core::IDeckService::card_created>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, card = e.card]() { on_card_created(card); }); });
+
+    m_deck_service.connect<core::IDeckService::cards_removed>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, cards = e.cards]() { on_cards_removed(cards); }); });
+
+    m_deck_service.connect<core::IDeckService::cards_updated>(
+        [this](auto& e) { QMetaObject::invokeMethod(this, [this, cards = e.cards]() { on_cards_updated(cards); }); });
+
 
     m_study_service.connect<core::IStudyService::training_finished>([this](const auto& e) {
         if (e.deck_id == m_cards_model.deck_id()) {
