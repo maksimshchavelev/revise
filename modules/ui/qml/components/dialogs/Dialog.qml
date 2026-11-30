@@ -33,34 +33,11 @@ Dialog {
     */
     property string messageText
 
-    /*!
-        \qmlproperty real ConfirmDialog::effectiveScale
-        \brief The effective visual scale of the dialog.
-
-        This value follows \c Revise.SettingsService.uiScale but is reduced
-        when necessary to keep the dialog within the available overlay area.
-        It is read-only.
-    */
-    readonly property real effectiveScale: {
-        const requestedScale = Math.max(0.01, Revise.SettingsService.uiScale)
-
-        const overlay = Overlay.overlay
-
-        if (!overlay || width <= 0 || height <= 0)
-            return requestedScale
-
-        const maxWidthScale = Math.max(0.01, (overlay.width - 32) / width)
-        const maxHeightScale = Math.max(0.01, (overlay.height - 32) / height)
-
-        return Math.min(requestedScale, maxWidthScale, maxHeightScale)
-    }
-
     anchors.centerIn: Overlay.overlay
     transformOrigin: Item.Center
     margins: 16
 
     width: Math.min(400, Overlay.overlay ? Overlay.overlay.width * 0.9 : 400)
-    scale: effectiveScale
     modal: true
 
     padding: 0
