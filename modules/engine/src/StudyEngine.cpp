@@ -32,6 +32,8 @@ std::expected<void, QString> StudyEngine::start(core::Deck::id_type deck_id) {
         return std::unexpected(QString("Failed to fetch deck info, cause: %1").arg(deck_info.error().message));
     }
 
+    std::ranges::shuffle(*fetched_cards, std::default_random_engine(QRandomGenerator::global()->generate()));
+
     auto filtered_cards = fetched_cards.value() //
                           | std::views::filter([](const auto& card) { return card.next_review <= QDateTime::currentDateTime(); });
 
@@ -59,25 +61,9 @@ std::expected<void, QString> StudyEngine::start(core::Deck::id_type deck_id) {
         m_cards.emplaceBack(std::move(card));
     }
 
-    auto shuffle = [](QQueue<core::Card>& source) {
-        QList<core::Card> list;
-
-        while (!source.isEmpty()) {
-            list.append(source.dequeue());
-        }
-
-        std::ranges::shuffle(list, std::default_random_engine(QRandomGenerator::global()->generate()));
-
-        for (const auto& item : list) {
-            source.enqueue(item);
-        }
-    };
-
     if (m_cards.empty()) {
         return std::unexpected(QString("Failed to begin studying: nothing to study"));
     }
-
-    shuffle(m_cards);
 
     m_session_state.current_card = m_cards.head();
     m_session_state.time_limit = deck_info->first().time_limit;
