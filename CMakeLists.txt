@@ -64,7 +64,8 @@ find_package(Qt6 REQUIRED COMPONENTS
         Sql
         Concurrent
         WebView
-        Qml)
+        Qml
+        Network)
 
 # include modules
 add_subdirectory(modules/core)     # Core module

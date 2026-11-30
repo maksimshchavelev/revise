@@ -14,6 +14,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_org_qtproject_qt_android_QtNativeAcce
 int main(int argc, char* argv[]) {
 #ifdef Q_OS_ANDROID
     qputenv("QSG_NO_VSYNC", "1");
+    qputenv("ANDROID_OPENSSL_SUFFIX", "_3");
 #endif
 
 #ifndef Q_OS_ANDROID

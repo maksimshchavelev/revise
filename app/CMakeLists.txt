@@ -19,6 +19,7 @@ target_link_libraries(apprevise PRIVATE
     Qt6::WebView
     Qt6::Qml
     Qt6::Core
+    Qt6::Network
     core
     platform
     ui
@@ -40,28 +41,37 @@ set_target_properties(apprevise PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
     MACOSX_BUNDLE TRUE
-    WIN32_EXECUTABLE ${REVISE_WIN32_EXECUTABLE}
-    QT_ANDROID_EXTRA_LIBS
-        "${ANDROID_SDK_ROOT}/android_openssl/ssl_3/${CMAKE_ANDROID_ARCH_ABI}/libcrypto_3.so;${ANDROID_SDK_ROOT}/android_openssl/ssl_3/${CMAKE_ANDROID_ARCH_ABI}/libssl_3.so"
-)
+    WIN32_EXECUTABLE ${REVISE_WIN32_EXECUTABLE})
 
 if(ANDROID)
-  message(INFO "Building for android")
+    include(FetchContent)
 
-  include(${ANDROID_SDK_ROOT}/android_openssl/CMakeLists.txt)
+    FetchContent_Declare(
+            android_openssl
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+            URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip
+    )
 
-  set_target_properties(apprevise PROPERTIES
-        QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
-        QT_ANDROID_MIN_SDK_VERSION 30
-        QT_ANDROID_COMPILE_SDK_VERSION 35
-  )
+    FetchContent_MakeAvailable(android_openssl)
+
+    include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)
+    add_android_openssl_libraries(apprevise)
+
+    if(NOT TARGET Qt6::QTlsBackendOpenSSLPlugin)
+        message(FATAL_ERROR "Qt OpenSSL TLS plugin target is unavailable")
+    endif()
+
+    set_target_properties(apprevise PROPERTIES
+            QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+            QT_ANDROID_MIN_SDK_VERSION 30
+            QT_ANDROID_COMPILE_SDK_VERSION 35
+    )
 endif()
+
 
 add_custom_command(TARGET apprevise POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E echo "RELINK apprevise"
 )
-
-target_compile_definitions(apprevise PRIVATE BOOST_STACKTRACE_USE_BACKTRACE)
 
 include(GNUInstallDirs)
 
