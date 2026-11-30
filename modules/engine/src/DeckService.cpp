@@ -823,10 +823,12 @@ QFuture<core::IDeckService::Result<void>> DeckService::reset_cards(const QVector
         }
 
         for (auto& card : *fetched_cards) {
-            card.difficulty = 2.5f;
-            card.state = core::Card::State::New;
-            card.next_review = QDateTime::currentDateTime();
-            card.updated_at = QDateTime::currentDateTime();
+            card = core::Card{.id = card.id,
+                              .next_review = QDateTime::currentDateTime(),
+                              .created_at = card.created_at,
+                              .updated_at = QDateTime::currentDateTime(),
+                              .front = card.front,
+                              .back = card.back};
         }
 
         auto update_res = m_deps.deck_storage.update_cards(*fetched_cards);
