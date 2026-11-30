@@ -50,7 +50,7 @@ import Revise as Revise
     }
     \endqml
 */
-Row {
+Grid {
     id: root
 
     width: parent ? parent.width : implicitWidth
@@ -93,20 +93,34 @@ Row {
     */
     property alias value: valueText
 
+    /*!
+        \qmlproperty bool CopyableKeyValue::isVertical
+        \brief Whether the key and value are stacked vertically.
+
+        When \c true, the layout acts as a \l Column, and both elements
+        expand to fill the width. When \c false, it acts as a \l Row.
+
+        The default value is \c false.
+    */
+    property bool isVertical: false
+
+    columns: root.isVertical ? 1 : -1
+    rows: root.isVertical ? -1 : 1
+    spacing: root.isVertical ? 4 : 0
+
     Revise.Text {
         id: keyText
-        width: root.keyWidth > 0
-            ? root.keyWidth
-            : Math.max(0, root.width - valueText.width)
+        width: root.isVertical
+            ? root.width
+            : (root.keyWidth > 0 ? root.keyWidth : Math.max(0, root.width - valueText.width))
         color: Revise.Theme.foregroundColor
-        elide: Text.ElideRight
     }
 
     Revise.Text {
         id: valueText
-        width: root.keyWidth > 0
-            ? Math.max(0, root.width - root.keyWidth)
-            : implicitWidth
+        width: root.isVertical
+            ? root.width
+            : (root.keyWidth > 0 ? Math.max(0, root.width - root.keyWidth) : implicitWidth)
         color: Revise.Theme.secondaryForegroundColor
     }
 }
