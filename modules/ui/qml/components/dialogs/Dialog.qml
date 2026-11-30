@@ -56,8 +56,8 @@ Dialog {
 
         NumberAnimation {
             property: "scale"
-            from: root.effectiveScale * 0.75
-            to: root.effectiveScale
+            from: 0.75
+            to: 1.0
             duration: 280
             easing.type: Easing.OutBack
         }
@@ -66,8 +66,8 @@ Dialog {
     exit: Transition {
         NumberAnimation {
             property: "scale"
-            from: root.effectiveScale
-            to: root.effectiveScale * 0.5
+            from: 1.0
+            to: 0.5
             duration: 160
             easing.type: Easing.InQuint
         }
