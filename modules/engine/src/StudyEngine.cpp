@@ -1,4 +1,5 @@
-// Copyright 2025 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// Copyright (C) 2025-2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/StudyEngine.hpp" // for header
 #include <QRandomGenerator>       // for QRandomGenerator
@@ -46,15 +47,15 @@ std::expected<void, QString> StudyEngine::start(core::Deck::id_type deck_id) {
                            | std::views::filter([](const auto& card) { return card.state == core::Card::State::Incorrect; }) //
                            | std::views::take(deck_info->first().incorrect_limit);                                           //
 
-    for (const auto& card : new_cards) {
+    for (auto& card : new_cards) {
         m_cards.emplaceBack(std::move(card));
     }
 
-    for (const auto& card : consolidate_cards) {
+    for (auto& card : consolidate_cards) {
         m_cards.emplaceBack(std::move(card));
     }
 
-    for (const auto& card : incorrect_cards) {
+    for (auto& card : incorrect_cards) {
         m_cards.emplaceBack(std::move(card));
     }
 
@@ -65,7 +66,7 @@ std::expected<void, QString> StudyEngine::start(core::Deck::id_type deck_id) {
             list.append(source.dequeue());
         }
 
-        std::shuffle(list.begin(), list.end(), std::default_random_engine(QRandomGenerator::global()->generate()));
+        std::ranges::shuffle(list, std::default_random_engine(QRandomGenerator::global()->generate()));
 
         for (const auto& item : list) {
             source.enqueue(item);
@@ -80,7 +81,7 @@ std::expected<void, QString> StudyEngine::start(core::Deck::id_type deck_id) {
 
     m_session_state.current_card = m_cards.head();
     m_session_state.time_limit = deck_info->first().time_limit;
-    m_session_state.time_remaining = m_session_state.time_limit;
+    m_session_state.time_remaining = static_cast<float>(m_session_state.time_limit);
 
     return {};
 }
@@ -127,7 +128,8 @@ std::expected<void, QString> StudyEngine::save_trained() {
         return {};
     }
 
-    const auto fetched_cards = m_deps.deck_storage.fetch_cards(m_trained_cards.first().deck_id);
+    auto       trained_cards = m_trained_cards.values().toVector();
+    const auto fetched_cards = m_deps.deck_storage.fetch_cards(trained_cards.first().deck_id);
 
     if (!fetched_cards) {
         return std::unexpected(QString("Failed to fetch cards, cause: %1").arg(fetched_cards.error().message));
@@ -136,17 +138,15 @@ std::expected<void, QString> StudyEngine::save_trained() {
     QHash<core::Card::id_type, core::Card> mapped_cards;
     mapped_cards.reserve(fetched_cards->size());
 
-    std::ranges::for_each(*fetched_cards, [&mapped_cards](const auto& card) mutable {
-        mapped_cards[card.id] = std::move(card);
+    std::ranges::for_each(*fetched_cards, [&mapped_cards](const auto& card) mutable { mapped_cards[card.id] = std::move(card); });
+
+    std::ranges::for_each(trained_cards, [&mapped_cards](auto& card) {
+        card.front = mapped_cards[card.id].front;
+        card.back = mapped_cards[card.id].back;
+        card.updated_at = mapped_cards[card.id].updated_at;
     });
 
-    std::ranges::for_each(m_trained_cards, [&mapped_cards](auto& card) {
-         card.front = mapped_cards[card.id].front;
-         card.back = mapped_cards[card.id].back;
-         card.updated_at = mapped_cards[card.id].updated_at;
-    });
-
-    if (auto res = m_deps.deck_storage.update_cards(m_trained_cards); !res) {
+    if (auto res = m_deps.deck_storage.update_cards(trained_cards); !res) {
         return std::unexpected(QString("Failed to update cards, cause: %1").arg(res.error().message));
     }
 
@@ -171,23 +171,23 @@ std::expected<core::IStudyEngine::StudyInfo, QString> StudyEngine::get_study_inf
     }
 
     // Count
-    int new_cards = std::count_if(filtered_cards.begin(), filtered_cards.end(), [](const auto& card) {
+    const auto new_cards = std::ranges::count_if(filtered_cards, [](const auto& card) {
         return card.state == core::Card::State::New; //
     });
 
-    int consolidate_cards = std::count_if(filtered_cards.begin(), filtered_cards.end(), [](const auto& card) {
+    const auto consolidate_cards = std::ranges::count_if(filtered_cards, [](const auto& card) {
         return card.state == core::Card::State::Review; //
     });
 
-    int incorrect_cards = std::count_if(filtered_cards.begin(), filtered_cards.end(), [](const auto& card) {
+    const auto incorrect_cards = std::ranges::count_if(filtered_cards, [](const auto& card) {
         return card.state == core::Card::State::Incorrect; //
     });
 
-    return core::IStudyEngine::StudyInfo{
-        .new_cards = new_cards,                     //
-        .consolidate_cards = consolidate_cards,     //
-        .incorrect_cards = incorrect_cards,         //
-        .time_limit = deck_info->first().time_limit //
+    return StudyInfo{
+        .new_cards = static_cast<int>(new_cards),                 //
+        .consolidate_cards = static_cast<int>(consolidate_cards), //
+        .incorrect_cards = static_cast<int>(incorrect_cards),     //
+        .time_limit = deck_info->first().time_limit               //
     };
 }
 
@@ -198,23 +198,22 @@ StudyEngine::SessionState& StudyEngine::state() {
 
 
 std::expected<StudyEngine::StepResult, QString> StudyEngine::answer(core::Card::difficulty_type difficulty) {
-    core::Card card = m_cards.dequeue();
+    const core::Card card = m_cards.dequeue();
 
-    core::AlgorithmResult alg_res = m_deps.algorithm.process_answer(card, difficulty);
-
-    if (alg_res.requeue) {
-        m_cards.enqueue(alg_res.updated_card);
+    if (auto [updated_card, requeue] = m_deps.algorithm.process_answer(card, difficulty); requeue) {
+        m_cards.prepend(updated_card);
+        m_cards.enqueue(updated_card);
     } else {
-        m_trained_cards.append(alg_res.updated_card);
+        m_trained_cards.insert(card.id, std::move(updated_card));
     }
 
     m_session_state.flipped = false;
 
     if (m_cards.isEmpty()) {
-        return StudyEngine::StepResult{.finished = true, .next_card = std::nullopt};
+        return StepResult{.finished = true, .next_card = std::nullopt};
     }
 
-    return StudyEngine::StepResult{.finished = false, .next_card = m_cards.head()};
+    return StepResult{.finished = false, .next_card = m_cards.head()};
 }
 
 
