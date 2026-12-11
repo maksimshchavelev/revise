@@ -68,13 +68,16 @@ class DecksModel final : public QAbstractListModel {
     void on_training_finished();
 
     /// @brief Find row index of a deck by its ID
-    /// @param deckId The local ID of the deck
+    /// @param deck_id The local ID of the deck
     /// @return Row index, or -1 if the deck is not found
-    [[nodiscard]] int find_row(int deckId) const noexcept;
+    [[nodiscard]] int find_row(int deck_id) const noexcept;
 
-    /// @brief Update counters for all decks affected by the given card events
-    /// @param affectedDeckIds Set of deck IDs whose card composition may have changed
-    void refresh_decks(const QSet<int>& affectedDeckIds);
+    /// @brief Update counters and sort decks affected by card events
+    /// @param affected_deck_ids Set of deck IDs whose card composition may have changed
+    void refresh_decks(const QSet<int>& affected_deck_ids);
+
+    /// @brief Sort decks while notifying the model about row movements
+    void sort_decks();
 
     /// @brief Insert a new deck summary in the correct sorted position
     /// @param summary The deck summary to insert

@@ -2,8 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "DecksModel.hpp" // for header
-#include <algorithm>      // for std::ranges::sort, std::ranges::for_each
-#include <utility>        // for std::move
+
+#include <QHash>       // for QHash
+#include <QMetaObject> // for QMetaObject
+#include <algorithm>   // for std::ranges::sort, std::ranges::stable_sort
+#include <utility>     // for std::move
+
+namespace {
+
+constexpr int special_deck_id = 0;
+constexpr int first_deck_row = 1;
+
+[[nodiscard]] constexpr qint64 total_cards(const core::DeckSummary& summary) noexcept {
+    return static_cast<qint64>(summary.new_cards) + summary.review_cards + summary.incorrect_cards;
+}
+
+} // namespace
+
 
 namespace ui {
 
@@ -11,31 +26,31 @@ DecksModel::DecksModel(core::IDeckService& deck_service, core::IStudyService& st
     QAbstractListModel(parent), m_deck_service(deck_service), m_study_service(study_service) {
 
     m_deck_service.connect<core::IDeckService::deck_created>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_created(deck); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, deck = event.deck] { on_deck_created(deck); }); });
 
     m_deck_service.connect<core::IDeckService::deck_imported>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_created(deck); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, deck = event.deck] { on_deck_created(deck); }); });
 
     m_deck_service.connect<core::IDeckService::deck_removed>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_removed(deck); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, deck = event.deck] { on_deck_removed(deck); }); });
 
     m_deck_service.connect<core::IDeckService::deck_updated>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_updated(deck); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, deck = event.deck] { on_deck_updated(deck); }); });
 
     m_deck_service.connect<core::IDeckService::deck_exported>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, deck = e.deck]() { on_deck_updated(deck); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, deck = event.deck] { on_deck_updated(deck); }); });
 
     m_deck_service.connect<core::IDeckService::card_created>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, card = e.card]() { on_card_created(card); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, card = event.card] { on_card_created(card); }); });
 
     m_deck_service.connect<core::IDeckService::cards_removed>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, cards = e.cards]() { on_cards_removed(cards); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, cards = event.cards] { on_cards_removed(cards); }); });
 
     m_deck_service.connect<core::IDeckService::cards_updated>(
-        [this](auto& e) { QMetaObject::invokeMethod(this, [this, cards = e.cards]() { on_cards_updated(cards); }); });
+        [this](auto& event) { QMetaObject::invokeMethod(this, [this, cards = event.cards] { on_cards_updated(cards); }); });
 
     m_study_service.connect<core::IStudyService::training_finished>(
-        [this](auto&) { QMetaObject::invokeMethod(this, [this]() { on_training_finished(); }); });
+        [this](auto&) { QMetaObject::invokeMethod(this, [this] { on_training_finished(); }); });
 
     reload();
 }
@@ -45,12 +60,13 @@ int DecksModel::rowCount(const QModelIndex& parent) const {
     if (parent.isValid()) {
         return 0;
     }
+
     return static_cast<int>(m_decks.size());
 }
 
 
 QVariant DecksModel::data(const QModelIndex& index, const int role) const {
-    if (!index.isValid() || index.row() < 0 || index.row() >= m_decks.size()) {
+    if (!index.isValid() || index.row() < 0 || static_cast<qsizetype>(index.row()) >= m_decks.size()) {
         return {};
     }
 
@@ -82,15 +98,15 @@ QVariant DecksModel::data(const QModelIndex& index, const int role) const {
 
 
 QHash<int, QByteArray> DecksModel::roleNames() const {
-    static QHash<int, QByteArray> roles{{NameRole, "name"},
-                                        {DescriptionRole, "description"},
-                                        {TimeLimitRole, "timeLimit"},
-                                        {NewCardsRole, "newCards"},
-                                        {ReviewCardsRole, "reviewCards"},
-                                        {IncorrectCardsRole, "incorrectCards"},
-                                        {DeckId, "deckId"},
-                                        {RepeatableToday, "repeatableToday"},
-                                        {IsSpecialRole, "isSpecial"}};
+    static const QHash<int, QByteArray> roles{{NameRole, "name"},
+                                              {DescriptionRole, "description"},
+                                              {TimeLimitRole, "timeLimit"},
+                                              {NewCardsRole, "newCards"},
+                                              {ReviewCardsRole, "reviewCards"},
+                                              {IncorrectCardsRole, "incorrectCards"},
+                                              {DeckId, "deckId"},
+                                              {RepeatableToday, "repeatableToday"},
+                                              {IsSpecialRole, "isSpecial"}};
 
     return roles;
 }
@@ -103,9 +119,9 @@ void DecksModel::reload() {
     m_decks.emplace_back(); // special deck. Must be first always
 
     if (auto res = m_deck_service.deck_summaries().result<>()) {
-        std::ranges::sort(*res, [](const core::DeckSummary& a, const core::DeckSummary& b) {
-            return a.new_cards + a.review_cards + a.incorrect_cards > b.new_cards + b.review_cards + b.incorrect_cards;
-        });
+        std::ranges::sort(
+            *res, [](const core::DeckSummary& lhs, const core::DeckSummary& rhs) { return total_cards(lhs) > total_cards(rhs); });
+
         m_decks.append(std::move(res.value()));
     }
 
@@ -113,18 +129,19 @@ void DecksModel::reload() {
 }
 
 
-int DecksModel::find_row(const int deckId) const noexcept {
+int DecksModel::find_row(const int deck_id) const noexcept {
     for (qsizetype i = 0; i < m_decks.size(); ++i) {
-        if (m_decks[i].deck.id == deckId) {
+        if (m_decks.at(i).deck.id == deck_id) {
             return static_cast<int>(i);
         }
     }
+
     return -1;
 }
 
 
 void DecksModel::on_deck_created(const core::Deck& deck) {
-    if (deck.id == 0) {
+    if (deck.id == special_deck_id) {
         return; // special deck is managed internally
     }
 
@@ -135,8 +152,9 @@ void DecksModel::on_deck_created(const core::Deck& deck) {
     // Fetch the full summary for the new deck from the service.
     // This is the only reliable way to get the aggregated counters.
     if (auto res = m_deck_service.deck_summaries().result<>()) {
-        auto it = std::ranges::find_if(*res, [&deck](const core::DeckSummary& s) { return s.deck.id == deck.id; });
-        if (it != res->end()) {
+        if (const auto it =
+                std::ranges::find_if(*res, [&deck](const core::DeckSummary& summary) { return summary.deck.id == deck.id; });
+            it != res->end()) {
             insert_deck_summary(*it);
         }
     }
@@ -145,6 +163,7 @@ void DecksModel::on_deck_created(const core::Deck& deck) {
 
 void DecksModel::on_deck_removed(const core::Deck& deck) {
     const int row = find_row(deck.id);
+
     if (row < 0) {
         return;
     }
@@ -157,6 +176,7 @@ void DecksModel::on_deck_removed(const core::Deck& deck) {
 
 void DecksModel::on_deck_updated(const core::Deck& deck) {
     const int row = find_row(deck.id);
+
     if (row < 0) {
         return;
     }
@@ -164,8 +184,9 @@ void DecksModel::on_deck_updated(const core::Deck& deck) {
     // Update deck fields. Counters are not expected to change here,
     // but if the service can provide a fresh summary, use it.
     if (auto res = m_deck_service.deck_summaries().result<>()) {
-        auto it = std::ranges::find_if(*res, [&deck](const core::DeckSummary& s) { return s.deck.id == deck.id; });
-        if (it != res->end()) {
+        if (const auto it =
+                std::ranges::find_if(*res, [&deck](const core::DeckSummary& summary) { return summary.deck.id == deck.id; });
+            it != res->end()) {
             update_deck_summary(row, *it);
             return;
         }
@@ -173,41 +194,47 @@ void DecksModel::on_deck_updated(const core::Deck& deck) {
 
     // Fallback: update only the deck part, keep counters.
     m_decks[row].deck = deck;
-    const QModelIndex idx = index(row);
+
+    const QModelIndex idx = index(row, 0);
     emit              dataChanged(idx, idx, {NameRole, DescriptionRole, TimeLimitRole, DeckId});
 }
 
 
 void DecksModel::on_card_created(const core::Card& card) {
-    if (card.deck_id == 0) {
+    if (card.deck_id == special_deck_id) {
         return;
     }
+
     refresh_decks({card.deck_id});
 }
 
 
 void DecksModel::on_cards_removed(const QVector<core::Card>& cards) {
-    QSet<int> affected;
-    std::ranges::for_each(cards, [&affected](const core::Card& c) {
-        if (c.deck_id != 0) {
-            affected.insert(c.deck_id);
+    QSet<int> affected_deck_ids;
+
+    for (const auto& card : cards) {
+        if (card.deck_id != special_deck_id) {
+            affected_deck_ids.insert(card.deck_id);
         }
-    });
-    if (!affected.isEmpty()) {
-        refresh_decks(affected);
+    }
+
+    if (!affected_deck_ids.isEmpty()) {
+        refresh_decks(affected_deck_ids);
     }
 }
 
 
 void DecksModel::on_cards_updated(const QVector<core::Card>& cards) {
-    QSet<int> affected;
-    std::ranges::for_each(cards, [&affected](const core::Card& c) {
-        if (c.deck_id != 0) {
-            affected.insert(c.deck_id);
+    QSet<int> affected_deck_ids;
+
+    for (const auto& card : cards) {
+        if (card.deck_id != special_deck_id) {
+            affected_deck_ids.insert(card.deck_id);
         }
-    });
-    if (!affected.isEmpty()) {
-        refresh_decks(affected);
+    }
+
+    if (!affected_deck_ids.isEmpty()) {
+        refresh_decks(affected_deck_ids);
     }
 }
 
@@ -217,71 +244,118 @@ void DecksModel::on_training_finished() {
         emit beginResetModel();
 
         m_decks = std::move(*res);
-        std::ranges::sort(m_decks, [](const auto& a, const auto& b) {
-            return a.new_cards + a.review_cards + a.incorrect_cards > b.new_cards + b.review_cards + b.incorrect_cards;
-        });
+
+        std::ranges::sort(m_decks, [](const auto& lhs, const auto& rhs) { return total_cards(lhs) > total_cards(rhs); });
 
         emit endResetModel();
     }
 }
 
 
-void DecksModel::refresh_decks(const QSet<int>& affectedDeckIds) {
-    if (affectedDeckIds.isEmpty()) {
+void DecksModel::refresh_decks(const QSet<int>& affected_deck_ids) {
+    if (affected_deck_ids.isEmpty()) {
         return;
     }
 
     if (auto res = m_deck_service.deck_summaries().result<>()) {
-        QHash<int, const core::DeckSummary*> newSummaries;
-        newSummaries.reserve(res->size());
-        std::ranges::for_each(*res, [&newSummaries](const core::DeckSummary& s) { newSummaries.insert(s.deck.id, &s); });
+        QHash<int, const core::DeckSummary*> new_summaries;
+        new_summaries.reserve(res->size());
 
-        std::ranges::for_each(affectedDeckIds, [this, &newSummaries](const int deckId) {
-            const int row = find_row(deckId);
-            if (row < 0) {
-                return;
+        for (const auto& summary : *res) {
+            new_summaries.insert(summary.deck.id, &summary);
+        }
+
+        bool summaries_changed = false;
+
+        for (const int deck_id : affected_deck_ids) {
+            if (const int row = find_row(deck_id); row > 0) {
+                if (const auto it = new_summaries.constFind(deck_id); it != new_summaries.constEnd()) {
+                    if (m_decks.at(row) != *it.value()) {
+                        update_deck_summary(row, *it.value());
+                        summaries_changed = true;
+                    }
+                }
             }
-            auto it = newSummaries.constFind(deckId);
-            if (it != newSummaries.constEnd()) {
-                update_deck_summary(row, *it.value());
-            }
-        });
+        }
+
+        if (summaries_changed) {
+            sort_decks();
+        }
+    }
+}
+
+
+void DecksModel::sort_decks() {
+    if (m_decks.size() <= first_deck_row + 1) {
+        return;
+    }
+
+    auto sorted_decks = m_decks;
+
+    std::ranges::stable_sort(
+        sorted_decks.begin() + first_deck_row,
+        sorted_decks.end(),
+        [](const core::DeckSummary& lhs, const core::DeckSummary& rhs) { return total_cards(lhs) > total_cards(rhs); });
+
+    for (qsizetype target_index = first_deck_row; target_index < sorted_decks.size(); ++target_index) {
+
+        const int target_row = static_cast<int>(target_index);
+        const int source_row = find_row(sorted_decks.at(target_index).deck.id);
+
+        if (source_row < first_deck_row || source_row == target_row) {
+            continue;
+        }
+
+        const int destination_child = source_row > target_row ? target_row : target_row + 1;
+
+        if (!beginMoveRows(QModelIndex(), source_row, source_row, QModelIndex(), destination_child)) {
+            continue;
+        }
+
+        auto moved_summary = m_decks.takeAt(source_row);
+        m_decks.insert(target_row, std::move(moved_summary));
+
+        endMoveRows();
     }
 }
 
 
 void DecksModel::insert_deck_summary(const core::DeckSummary& summary) {
-    // Find insertion position: after the special deck, preserving sort order.
-    int       insertPos = 1; // after special deck
-    const int total = summary.new_cards + summary.review_cards + summary.incorrect_cards;
+    if (summary.deck.id == special_deck_id || find_row(summary.deck.id) >= 0) {
+        return;
+    }
 
-    for (; insertPos < m_decks.size(); ++insertPos) {
-        const int otherTotal =
-            m_decks[insertPos].new_cards + m_decks[insertPos].review_cards + m_decks[insertPos].incorrect_cards;
-        if (total > otherTotal) {
+    qsizetype    insert_pos = first_deck_row;
+    const qint64 total = total_cards(summary);
+
+    for (; insert_pos < m_decks.size(); ++insert_pos) {
+        if (total > total_cards(m_decks.at(insert_pos))) {
             break;
         }
     }
 
-    beginInsertRows(QModelIndex(), insertPos, insertPos);
-    m_decks.insert(insertPos, summary);
+    const int insert_row = static_cast<int>(insert_pos);
+
+    beginInsertRows(QModelIndex(), insert_row, insert_row);
+    m_decks.insert(insert_row, summary);
     endInsertRows();
 }
 
 
 void DecksModel::update_deck_summary(const int row, const core::DeckSummary& summary) {
-    if (row < 0 || row >= m_decks.size()) {
+    if (row < 0 || static_cast<qsizetype>(row) >= m_decks.size()) {
         return;
     }
 
-    if (m_decks[row] == summary) {
+    if (m_decks.at(row) == summary) {
         return; // nothing changed
     }
 
     m_decks[row] = summary;
 
-    const QModelIndex idx = index(row);
-    emit              dataChanged(
+    const QModelIndex idx = index(row, 0);
+
+    emit dataChanged(
         idx,
         idx,
         {NameRole, DescriptionRole, TimeLimitRole, NewCardsRole, ReviewCardsRole, IncorrectCardsRole, DeckId, RepeatableToday});
