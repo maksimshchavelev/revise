@@ -60,8 +60,13 @@ Item {
                 exportDialog.open();
             }
 
-            onImportDeckClicked: importDialog.open()
             onCreateDeckClicked: createDeckDrawer.open()
+
+            onImportDeckClicked: {
+                if (Revise.BuildInfo.isMobileBuild)
+                    androidImportDialog.open()
+                else desktopImportDialog.open()
+            }
         }
     }
 
@@ -301,11 +306,20 @@ Item {
     }
 
     Labs.FileDialog {
-        id: importDialog
+        id: androidImportDialog
 
         fileMode: Labs.FileDialog.OpenFile
         title: qsTr("Выберите файл для импорта")
         onAccepted: Revise.DeckService.import_deck(file)
+        nameFilters: [qsTr("Колода Revise (*.rpkg)"), qsTr("Колода Anki (*.apkg)")]
+    }
+
+    FileDialog {
+        id: desktopImportDialog
+
+        fileMode: FileDialog.OpenFile
+        title: qsTr("Выберите файл для импорта")
+        onAccepted: Revise.DeckService.import_deck(selectedFile)
         nameFilters: [qsTr("Колода Revise (*.rpkg)"), qsTr("Колода Anki (*.apkg)")]
     }
 
@@ -330,7 +344,11 @@ Item {
 
     Shortcut {
         sequence: "Ctrl+I"
-        onActivated: importDialog.open()
+        onActivated: {
+            if (Revise.BuildInfo.isMobileBuild)
+                androidImportDialog.open()
+            else desktopImportDialog.open()
+        }
     }
 
     // ------------------- Action Dialogs -------------------
