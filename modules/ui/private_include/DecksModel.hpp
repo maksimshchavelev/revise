@@ -1,4 +1,5 @@
-// Copyright 2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// Copyright (C) 2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
@@ -31,11 +32,11 @@ class DecksModel final : public QAbstractListModel {
         IsSpecialRole ///< If true, this is a special deck used to add a new deck
     };
 
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    [[nodiscard]] int rowCount(const QModelIndex& parent) const override;
 
-    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
 
-    QHash<int, QByteArray> roleNames() const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
   private:
     core::IDeckService&        m_deck_service;

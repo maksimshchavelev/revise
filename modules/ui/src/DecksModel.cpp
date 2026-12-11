@@ -1,10 +1,9 @@
-// Copyright 2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// Copyright (C) 2026 Maksim Shchavelev <maksimshchavelev@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "DecksModel.hpp"
-
-#include <algorithm> // for std::ranges::sort, std::ranges::for_each
-#include <cstddef>   // for std::size_t
-#include <utility>   // for std::move
+#include "DecksModel.hpp" // for header
+#include <algorithm>      // for std::ranges::sort, std::ranges::for_each
+#include <utility>        // for std::move
 
 namespace ui {
 
@@ -46,38 +45,38 @@ int DecksModel::rowCount(const QModelIndex& parent) const {
     if (parent.isValid()) {
         return 0;
     }
-    return m_decks.size();
+    return static_cast<int>(m_decks.size());
 }
 
 
-QVariant DecksModel::data(const QModelIndex& index, int role) const {
+QVariant DecksModel::data(const QModelIndex& index, const int role) const {
     if (!index.isValid() || index.row() < 0 || index.row() >= m_decks.size()) {
-        return QVariant();
+        return {};
     }
 
-    const core::DeckSummary& deck = m_decks.at(index.row());
+    const auto& [deck, new_cards, review_cards, incorrect_cards] = m_decks.at(index.row());
 
     switch (role) {
     case NameRole:
-        return deck.deck.name;
+        return deck.name;
     case DescriptionRole:
-        return deck.deck.description;
+        return deck.description;
     case TimeLimitRole:
-        return deck.deck.time_limit;
+        return deck.time_limit;
     case DeckId:
-        return deck.deck.id;
+        return deck.id;
     case NewCardsRole:
-        return deck.new_cards;
+        return new_cards;
     case ReviewCardsRole:
-        return deck.review_cards;
+        return review_cards;
     case IncorrectCardsRole:
-        return deck.incorrect_cards;
+        return incorrect_cards;
     case RepeatableToday:
-        return deck.new_cards > 0 || deck.review_cards > 0 || deck.incorrect_cards > 0;
+        return new_cards > 0 || review_cards > 0 || incorrect_cards > 0;
     case IsSpecialRole:
         return index.row() == 0;
     default:
-        return QVariant();
+        return {};
     }
 }
 
@@ -115,7 +114,7 @@ void DecksModel::reload() {
 
 
 int DecksModel::find_row(const int deckId) const noexcept {
-    for (std::size_t i = 0; i < static_cast<std::size_t>(m_decks.size()); ++i) {
+    for (qsizetype i = 0; i < m_decks.size(); ++i) {
         if (m_decks[i].deck.id == deckId) {
             return static_cast<int>(i);
         }
