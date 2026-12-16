@@ -51,6 +51,7 @@ Item {
 
             onRemoveDeckClicked: function (deckId) {
                 removeDeckDialog.deckId = deckId;
+                removeDeckDialog.deckName = Revise.DeckService.deck(deckId).name;
                 removeDeckDialog.requestOpen();
             }
 
@@ -356,9 +357,10 @@ Item {
         id: removeDeckDialog
 
         property int deckId
+        property string deckName
 
         titleText: qsTr("Удалить колоду?")
-        messageText: qsTr("Колода будет удалена без возможности восстановления")
+        messageText: qsTr(`Колода «${removeDeckDialog.deckName}» будет удалена без возможности восстановления`)
         confirmButtonText: qsTr("Удалить")
         suppressed: !Revise.SettingsService.askRemoveDeck
 
